@@ -159,21 +159,18 @@ export default function PrimeraInfanciaDashboard() {
   const [sincronizando, setSincronizando] = useState(false);
   const [sincMensaje, setSincMensaje] = useState<string | null>(null);
 
-  // ── Dispara manualmente el job de GitHub Actions que trae los datos de Drive ──
+  // ── Vuelve a leer el consolidado (reportes aprobados de las IPS) sin recargar la página ──
   async function dispararSincronizacion() {
     setSincronizando(true);
     setSincMensaje(null);
     try {
-      const resp = await fetch("/api/trigger-sync", { method: "POST" });
-      const data = await resp.json();
-      setSincMensaje(data.ok
-        ? "✓ Sincronización iniciada. Los datos se actualizan en 1-2 minutos."
-        : `✗ ${data.error ?? "No se pudo iniciar la sincronización."}`);
+      await cargarConsolidado(periodo);
+      setSincMensaje("✓ Datos actualizados desde el consolidado de prestadores.");
     } catch {
       setSincMensaje("✗ No se pudo contactar al servidor.");
     } finally {
       setSincronizando(false);
-      setTimeout(() => setSincMensaje(null), 8000);
+      setTimeout(() => setSincMensaje(null), 6000);
     }
   }
   const [municipiosSel, setMunicipiosSel] = useState<string[]>(MUNICIPIOS.map(m => m.id));
@@ -192,6 +189,7 @@ export default function PrimeraInfanciaDashboard() {
   const [mesPrincipal, setMesPrincipal] = useState<string | null>(null);
   const [colMunicipio, setColMunicipio] = useState<string>('B');
   const [syncPorMes, setSyncPorMes] = useState<{ meses: Record<string, any>; ordenMeses: string[]; ultimoMes: string } | null>(null);
+  const [aniosDisponibles, setAniosDisponibles] = useState<string[]>(["2026"]);
 
   // Restaurar desde localStorage al montar
   useEffect(() => {
@@ -211,26 +209,25 @@ export default function PrimeraInfanciaDashboard() {
     setMounted(true);
   }, []);
 
-  // ── Sincronización automática con Drive: al entrar, trae TODAS las
-  // matrices mensuales de la carpeta compartida (una por mes, ya calculadas
-  // por el job de GitHub Actions). No reemplaza una sesión con rawRows ya
-  // cargados manualmente (para no perder el detalle interactivo de esa
-  // carga en curso).
+  // ── Consolidado por año: la fuente son los reportes mensuales aprobados de las IPS
+  // (módulo de prestadores). Los meses sin reportes de prestadores se completan con las
+  // matrices históricas. No reemplaza una sesión con rawRows cargados manualmente.
+  async function cargarConsolidado(anio: string) {
+    const r = await fetch(`/api/consolidado?anio=${anio}`);
+    const data = await r.json();
+    if (Array.isArray(data?.aniosDisponibles)) setAniosDisponibles(data.aniosDisponibles.map(String));
+    if (!data?.configured || !data?.found) {
+      setSyncPorMes(null);
+      return;
+    }
+    setSyncPorMes({ meses: data.meses, ordenMeses: data.ordenMeses, ultimoMes: data.ultimoMes });
+  }
+
   useEffect(() => {
     if (rawExcelRows) return;
-    let cancelado = false;
-
-    fetch("/api/drive-sync")
-      .then(r => r.json())
-      .then(data => {
-        if (cancelado || !data?.configured || !data?.found) return;
-        setSyncPorMes({ meses: data.meses, ordenMeses: data.ordenMeses, ultimoMes: data.ultimoMes });
-      })
-      .catch(err => console.error("[DriveSync] Error:", err));
-
-    return () => { cancelado = true; };
+    cargarConsolidado(periodo).catch(err => console.error("[Consolidado] Error:", err));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [periodo]);
 
   // ── Aplica el mes seleccionado: cuando cambia mesSel o llegan datos
   // nuevos de Drive, muestra el snapshot real de ese mes ("Todos" = el mes
@@ -535,8 +532,8 @@ export default function PrimeraInfanciaDashboard() {
           <div className="mt-5 flex flex-wrap items-center gap-2 fade-in-up fade-delay-3">
             <div className="flex items-center gap-1.5 glass rounded-xl px-3 py-2 text-sm">
               <Filter className="w-3.5 h-3.5 text-white/70" />
-              <select value={periodo} onChange={e=>setPeriodo(e.target.value)} className="bg-transparent text-white text-sm outline-none cursor-pointer">
-                <option value="2026" className="text-gray-900">2026</option>
+              <select value={periodo} onChange={e=>{ setPeriodo(e.target.value); setMesSel("Todos"); }} className="bg-transparent text-white text-sm outline-none cursor-pointer">
+                {aniosDisponibles.map(a=><option key={a} value={a} className="text-gray-900">{a}</option>)}
               </select>
             </div>
             <div className="flex items-center gap-1.5 glass rounded-xl px-3 py-2 text-sm">
@@ -600,7 +597,14 @@ export default function PrimeraInfanciaDashboard() {
           <div className="flex items-center gap-2.5 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-sm text-indigo-900 dark:text-indigo-200 fade-in-up">
             <Calendar className="w-4 h-4 flex-shrink-0 text-indigo-500" />
             <span>
-              Mostrando datos de <strong>{mesSel === "Todos" ? "el mes más reciente" : mesSel} {periodo}</strong> · {fmtN(excelCargado.rows)} niños · archivo: {excelCargado.filename}
+              Mostrando datos de <strong>{mesSel === "Todos" ? syncPorMes?.ultimoMes ?? "el mes más reciente" : mesSel} {periodo}</strong> · {fmtN(excelCargado.rows)} niños · {excelCargado.filename}
+              {(() => {
+                const m = syncPorMes?.meses?.[mesSel === "Todos" ? syncPorMes.ultimoMes : mesSel];
+                if (!m) return null;
+                return m.origen === "prestadores"
+                  ? <> · <strong>{m.cobertura.aprobadas}</strong> de {m.cobertura.esperadas} IPS aprobadas · calidad promedio {m.calidadPromedio}/100</>
+                  : <> · matriz histórica (aún sin reportes de prestadores)</>;
+              })()}
             </span>
           </div>
         )}

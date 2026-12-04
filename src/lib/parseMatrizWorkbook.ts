@@ -43,7 +43,7 @@ function findLastRealRow(worksheet: XLSX.WorkSheet, reportedLastRow: number, che
  * automática con Drive (servidor) para garantizar el mismo comportamiento.
  */
 export function parseMatrizWorkbook(buffer: ArrayBuffer | Buffer): ParsedMatriz {
-  const type = buffer instanceof Buffer ? "buffer" : "array";
+  const type = typeof Buffer !== "undefined" && buffer instanceof Buffer ? "buffer" : "array";
   const workbook = XLSX.read(buffer, { type });
   const esMatrizModificado = workbook.SheetNames.includes("MODIFICADO");
   const sheetName = esMatrizModificado ? "MODIFICADO" : workbook.SheetNames[0];
@@ -74,7 +74,7 @@ export function parseMatrizWorkbook(buffer: ArrayBuffer | Buffer): ParsedMatriz 
  * de datos en vez del libro completo (6 hojas, varias grandes).
  */
 export function parseMatrizRawRowsOnly(buffer: ArrayBuffer | Buffer): { rawRows: Record<string, unknown>[]; sheetName: string } {
-  const type = buffer instanceof Buffer ? "buffer" : "array";
+  const type = typeof Buffer !== "undefined" && buffer instanceof Buffer ? "buffer" : "array";
   // Primera pasada barata: solo nombres de hojas, sin decodificar celdas.
   const namesOnly = XLSX.read(buffer, { type, bookSheets: true });
   const esMatrizModificado = namesOnly.SheetNames.includes("MODIFICADO");

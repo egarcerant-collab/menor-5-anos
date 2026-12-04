@@ -306,7 +306,7 @@ function emptyGrupo(): IndicadoresGrupoExcel {
   };
 }
 
-function sumGrupos(gs: IndicadoresGrupoExcel[]): IndicadoresGrupoExcel {
+export function sumGrupos(gs: IndicadoresGrupoExcel[]): IndicadoresGrupoExcel {
   if (gs.length === 0) return emptyGrupo();
   const base = emptyGrupo();
   for (const g of gs) {

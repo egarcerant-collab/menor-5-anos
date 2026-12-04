@@ -1,4 +1,5 @@
 import { Aviso, Boton, Campo } from "@/components/auth/ui";
+import ReportePrestador from "@/components/pi/ReportePrestador";
 import { listarPrestadores } from "@/lib/auth/prestadores";
 import { requerirSesion } from "@/lib/auth/sesion";
 import { cerrarSesion, guardarContacto } from "../auth-actions";
@@ -26,7 +27,7 @@ export default async function PrestadorPage({ searchParams }: { searchParams: Pr
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto px-4 py-6 space-y-5">
+      <div className="max-w-5xl mx-auto px-4 py-6 space-y-5">
         {ok === "contacto" && <Aviso tipo="ok">Datos de contacto guardados.</Aviso>}
         {error && <Aviso tipo="error">{error}</Aviso>}
 
@@ -66,10 +67,7 @@ export default async function PrestadorPage({ searchParams }: { searchParams: Pr
               </dl>
             </section>
 
-            <section className="bg-white rounded-2xl border border-dashed border-violet-300 p-5 sm:p-6">
-              <h2 className="text-lg font-bold text-slate-900">Reporte mensual</h2>
-              <p className="text-sm text-slate-500 mt-1">El formulario para cargar tu información mensual estará disponible aquí.</p>
-            </section>
+            <ReportePrestador ips={s.ips!} />
           </>
         )}
       </div>

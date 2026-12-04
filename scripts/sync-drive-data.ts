@@ -18,66 +18,15 @@ import { fileURLToPath } from "node:url";
 
 import { procesarTodasLasMatrices, isDriveConfigured, type DriveFileConFecha } from "../src/lib/googleDrive";
 import { parseMatrizRawRowsOnly } from "../src/lib/parseMatrizWorkbook";
-import { detectarColumnaMunicipio } from "../src/lib/municipioDetect";
-import { calcularGruposEdadDesdeExcel } from "../src/lib/gruposEdadExcel";
-import { calcularIndicadoresDesdeExcel } from "../src/lib/indicadoresExcel";
-import { contarControlesPorMes, contarControlesPorVisita } from "../src/lib/contadorControles";
-import { MUNICIPIOS } from "../src/components/pi/sampleData";
+import { calcularSnapshot, FILA_INICIO } from "../src/lib/snapshotMatriz";
 
-const START_ROW = 4;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_PATH = path.join(__dirname, "..", "src", "data", "drive-sync-latest.json");
 
-const normalizar = (s: string) => s.toUpperCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
-
 function procesarArchivo(buffer: ArrayBuffer, fechaReferencia: Date) {
   const { rawRows } = parseMatrizRawRowsOnly(buffer);
-  const colMunicipio = detectarColumnaMunicipio(rawRows, START_ROW, MUNICIPIOS);
-  const grupos = calcularGruposEdadDesdeExcel(rawRows, START_ROW, fechaReferencia);
-  const indicadores = calcularIndicadoresDesdeExcel(rawRows, START_ROW, undefined, colMunicipio, fechaReferencia);
-
-  // Indicadores y grupos de edad por municipio: ahora que esto corre en
-  // GitHub Actions (sin el limite de 60s de las funciones serverless de
-  // Vercel), se puede calcular para los 22 municipios sin riesgo de timeout.
-  const indPorMunicipio: Record<string, ReturnType<typeof calcularIndicadoresDesdeExcel>> = {};
-  const gruposPorMunicipio: Record<string, ReturnType<typeof calcularGruposEdadDesdeExcel>> = {};
-  for (const mun of MUNICIPIOS) {
-    const nombreNorm = normalizar(mun.nombre);
-    indPorMunicipio[mun.id] = calcularIndicadoresDesdeExcel(rawRows, START_ROW, [nombreNorm], colMunicipio, fechaReferencia);
-
-    const filas = rawRows.filter((row, i) => {
-      if (i < START_ROW) return false;
-      const val = normalizar(String(row[colMunicipio] ?? "").trim());
-      return !!val && val.length >= 3 && (val === nombreNorm || val.includes(nombreNorm));
-    });
-    gruposPorMunicipio[mun.id] = calcularGruposEdadDesdeExcel(
-      [...rawRows.slice(0, START_ROW), ...filas],
-      START_ROW,
-      fechaReferencia,
-    );
-  }
-
-  // Controles (visitas RIAS) con fecha en cada mes calendario, y por tipo de
-  // visita. Es lo que muestra el componente "Controles por mes" sin necesitar
-  // las filas crudas en el navegador.
-  const conteosMes = contarControlesPorMes(rawRows, START_ROW, fechaReferencia.getFullYear());
-  const conteosVisita = contarControlesPorVisita(rawRows, START_ROW);
-  const mejorMes = conteosMes.reduce((a, b) => (b.conteo > a.conteo ? b : a), conteosMes[0]);
-  const mesPrincipal = mejorMes && mejorMes.conteo > 0
-    ? mejorMes.mes.charAt(0) + mejorMes.mes.slice(1).toLowerCase()
-    : null;
-
-  return {
-    rowsCount: rawRows.length - START_ROW,
-    colMunicipio,
-    grupos,
-    indicadores,
-    indPorMunicipio,
-    gruposPorMunicipio,
-    controlesPorMes: conteosMes,
-    controlesPorVisita: conteosVisita,
-    mesPrincipal,
-  };
+  // Mismo cálculo que usan los reportes de los prestadores (src/lib/snapshotMatriz.ts).
+  return calcularSnapshot(rawRows, fechaReferencia, FILA_INICIO);
 }
 
 async function main() {
