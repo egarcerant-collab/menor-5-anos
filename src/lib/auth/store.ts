@@ -60,6 +60,18 @@ const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const SCOPE_ESCRITURA = ["https://www.googleapis.com/auth/drive"];
 const TTL_MS = 20_000;
 
+/** Razón que devuelve Google cuando falla una llamada (ej. storageQuotaExceeded), para mostrarla al administrador. */
+async function razonDrive(r: Response): Promise<string> {
+  try {
+    const j = JSON.parse(await r.text()) as { error?: { message?: string; errors?: { reason?: string }[] } };
+    const razon = j.error?.errors?.[0]?.reason;
+    const texto = [razon, j.error?.message].filter(Boolean).join(": ");
+    return texto ? `${r.status} ${texto.slice(0, 220)}` : String(r.status);
+  } catch {
+    return String(r.status);
+  }
+}
+
 class DriveStore implements JsonStore {
   readonly tipo = "drive" as const;
   private cliente = crearClienteDrive(SCOPE_ESCRITURA);
@@ -99,7 +111,7 @@ class DriveStore implements JsonStore {
           extraHeaders: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: nombreCarpeta, parents: [this.raizId], mimeType: "application/vnd.google-apps.folder" }),
         });
-        if (!c.ok) throw new Error(`No se pudo crear la carpeta en Drive (${c.status})`);
+        if (!c.ok) throw new Error(`No se pudo crear la carpeta en Drive (${await razonDrive(c)})`);
         return ((await c.json()) as { id: string }).id;
       })();
       p.catch(() => this.carpetas.delete(nombreCarpeta));
@@ -149,7 +161,7 @@ class DriveStore implements JsonStore {
         extraHeaders: { "Content-Type": "application/json" },
         body: contenido,
       });
-      if (!r.ok) throw new Error(`No se pudo guardar ${nombre} en Drive (${r.status})`);
+      if (!r.ok) throw new Error(`No se pudo guardar ${nombre} en Drive (${await razonDrive(r)})`);
     } else {
       const frontera = `dnt${Math.random().toString(36).slice(2)}`;
       const cuerpo =
@@ -161,7 +173,7 @@ class DriveStore implements JsonStore {
         extraHeaders: { "Content-Type": `multipart/related; boundary=${frontera}` },
         body: cuerpo,
       });
-      if (!r.ok) throw new Error(`No se pudo crear ${nombre} en Drive (${r.status})`);
+      if (!r.ok) throw new Error(`No se pudo crear ${nombre} en Drive (${await razonDrive(r)})`);
       this.ids.set(nombre, ((await r.json()) as { id: string }).id);
     }
     this.cache.set(nombre, { hasta: Date.now() + TTL_MS, valor: structuredClone(data) });
