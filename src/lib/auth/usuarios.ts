@@ -49,31 +49,53 @@ export const esSuperusuario = (usuario: string) => {
   return !!su && normalizarUsuario(usuario) === normalizarUsuario(su);
 };
 
+// Hash del superusuario ya comprobado contra ADMIN_PASSWORD en este proceso
+// (evita repetir un PBKDF2 de 210k iteraciones en cada lectura).
+const gSu = globalThis as { __piSuVerificado?: string };
+const huella = (hash: string, password: string) => crypto.createHash("sha256").update(hash).update("|").update(password).digest("hex");
+
 /**
- * Carga usuarios. Si no existe ningún administrador activo, crea el inicial desde
- * ADMIN_USUARIO / ADMIN_PASSWORD (variables de entorno, nunca en el código).
+ * Carga usuarios y mantiene sincronizado al superusuario con las variables de entorno
+ * ADMIN_USUARIO / ADMIN_PASSWORD (nunca en el código): si no existe se crea; si está
+ * inactivo, pendiente o sin rol admin se corrige; si cambió la contraseña en Vercel,
+ * se actualiza. Así el superusuario siempre está listo para ingresar.
  */
 export async function listarUsuarios(): Promise<Usuario[]> {
   const store = getStore();
   const usuarios = (await store.leer<Usuario[]>(ARCHIVO)) ?? [];
-  const hayAdmin = usuarios.some(u => u.rol === "admin" && !u.pendiente);
   const adminUsuario = process.env.ADMIN_USUARIO;
-  if (!hayAdmin && adminUsuario && process.env.ADMIN_PASSWORD) {
-    const usuario = normalizarUsuario(adminUsuario);
-    // Una solicitud pendiente con el mismo usuario no puede bloquear al administrador
-    const i = usuarios.findIndex(u => u.usuario === usuario);
-    if (i >= 0) usuarios.splice(i, 1);
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminUsuario || !adminPassword) return usuarios;
+
+  const usuario = normalizarUsuario(adminUsuario);
+  const su = usuarios.find(u => u.usuario === usuario);
+  let cambio = false;
+
+  if (!su) {
     usuarios.push({
       id: crypto.randomUUID(),
       usuario,
       nombre: process.env.ADMIN_NOMBRE || usuario,
       rol: "admin",
-      hash: hashPassword(process.env.ADMIN_PASSWORD),
+      hash: hashPassword(adminPassword),
       activo: true,
       creadoEn: new Date().toISOString(),
     });
-    await store.escribir(ARCHIVO, usuarios);
+    cambio = true;
+  } else {
+    if (su.rol !== "admin" || !su.activo || su.pendiente) {
+      Object.assign(su, { rol: "admin", activo: true, pendiente: false });
+      cambio = true;
+    }
+    if (gSu.__piSuVerificado !== huella(su.hash, adminPassword) && !verificarPassword(adminPassword, su.hash)) {
+      su.hash = hashPassword(adminPassword);
+      cambio = true;
+    }
   }
+
+  if (cambio) await store.escribir(ARCHIVO, usuarios);
+  const actual = usuarios.find(u => u.usuario === usuario);
+  if (actual) gSu.__piSuVerificado = huella(actual.hash, adminPassword);
   return usuarios;
 }
 
