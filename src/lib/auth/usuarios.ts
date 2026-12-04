@@ -45,7 +45,7 @@ export const normalizarUsuario = (u: string) => u.trim().toLowerCase().replace(/
 
 /** Superusuario: la cuenta definida en ADMIN_USUARIO. No se puede desactivar ni degradar. */
 export const esSuperusuario = (usuario: string) => {
-  const su = process.env.ADMIN_USUARIO;
+  const su = process.env.ADMIN_USUARIO?.trim();
   return !!su && normalizarUsuario(usuario) === normalizarUsuario(su);
 };
 
@@ -63,8 +63,9 @@ const huella = (hash: string, password: string) => crypto.createHash("sha256").u
 export async function listarUsuarios(): Promise<Usuario[]> {
   const store = getStore();
   const usuarios = (await store.leer<Usuario[]>(ARCHIVO)) ?? [];
-  const adminUsuario = process.env.ADMIN_USUARIO;
-  const adminPassword = process.env.ADMIN_PASSWORD;
+  // trim: al pegar en Vercel suelen colarse espacios o saltos de línea al final
+  const adminUsuario = process.env.ADMIN_USUARIO?.trim();
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim();
   if (!adminUsuario || !adminPassword) return usuarios;
 
   const usuario = normalizarUsuario(adminUsuario);
