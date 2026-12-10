@@ -132,21 +132,34 @@ export type Solicitud = { modo: "epsi"; correo: string } | { modo: "prestador"; 
  * (correo sin configurar, SMTP caído) para que la pantalla pueda avisar que no se pudo enviar.
  */
 export async function solicitarRecuperacion(s: Solicitud): Promise<void> {
+  // El usuario siempre ve la misma respuesta; el motivo real queda solo en los logs del servidor
+  // (sin correos ni nombres) para que el administrador pueda diagnosticar por qué no llegó el mensaje.
+  const omitido = (motivo: string) => console.info(`[recuperacion] No se envió enlace (${s.modo}): ${motivo}`);
   const correo = s.correo.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo) && s.modo === "prestador") return;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo) && s.modo === "prestador") return omitido("correo con formato inválido");
 
   if (s.modo === "epsi") {
     const usuario = normalizarUsuario(correo);
-    if (!usuario || !permitida(`u:${usuario}`)) return;
+    if (!usuario) return omitido("usuario vacío");
+    if (!permitida(`u:${usuario}`)) return omitido("límite de 3 solicitudes en 15 minutos");
     const u = (await listarUsuarios()).find(x => x.usuario === usuario);
-    if (!u || u.pendiente || !u.activo || esSuperusuario(u.usuario)) return;
+    if (!u) return omitido("no existe un funcionario con ese usuario");
+    if (u.pendiente) return omitido("la solicitud de registro aún está pendiente de aprobación");
+    if (!u.activo) return omitido("la cuenta está desactivada");
+    if (esSuperusuario(u.usuario)) return omitido("es el superusuario: su clave se cambia con ADMIN_PASSWORD");
     await enviarEnlace(u.correo ?? `${u.usuario}@dusakawiepsi.com`, u.nombre, crearToken("u", u.id, u.hash));
+    console.info("[recuperacion] Enlace enviado (epsi)");
     return;
   }
 
-  if (!s.ips || !permitida(`p:${s.ips}:${correo}`)) return;
+  if (!s.ips) return omitido("no se indicó la IPS");
+  if (!permitida(`p:${s.ips}:${correo}`)) return omitido("límite de 3 solicitudes en 15 minutos");
   const p = (await listarPrestadores()).find(x => x.ips === s.ips);
+  if (!p) return omitido("IPS no encontrada");
+  if (!p.activo) return omitido("la IPS no está habilitada");
+  if (!p.hash) return omitido("la IPS aún no creó su contraseña personal (primer ingreso con el NIT)");
   // Solo a los correos que la propia IPS registró en su pre-registro
-  if (!p || !p.activo || !p.hash || !p.contacto?.correos.map(c => c.toLowerCase()).includes(correo)) return;
+  if (!p.contacto?.correos.map(c => c.toLowerCase()).includes(correo)) return omitido("el correo no está entre los registrados en el pre-registro de la IPS");
   await enviarEnlace(correo, p.ips, crearToken("p", p.ips, p.hash));
+  console.info("[recuperacion] Enlace enviado (prestador)");
 }
