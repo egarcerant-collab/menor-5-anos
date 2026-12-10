@@ -4,7 +4,7 @@ import { BarraSesion } from "@/components/auth/barra";
 import { requerirSesion } from "@/lib/auth/sesion";
 import { esSuperusuario, listarUsuarios, sinHash } from "@/lib/auth/usuarios";
 import { aPublico, listarPrestadores } from "@/lib/auth/prestadores";
-import { accionActualizarPrestador, accionActualizarUsuario, accionResolverSolicitud } from "../auth-actions";
+import { accionActualizarPrestador, accionActualizarUsuario, accionResolverSolicitud, accionRestablecerClaveUsuario } from "../auth-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Administración · Primera Infancia" };
@@ -14,6 +14,7 @@ const OK: Record<string, string> = {
   rechazada: "Solicitud rechazada.",
   usuario: "Usuario actualizado.",
   prestador: "Prestador actualizado.",
+  clave: "Contraseña temporal asignada. Compártesela a la persona por un canal seguro: deberá cambiarla en su próximo ingreso.",
 };
 
 const btn = "rounded-lg px-2.5 py-1 text-xs font-semibold";
@@ -104,7 +105,28 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       <td>{u.rol === "admin" ? "Administrador" : "Funcionario"}</td>
                       <td>{u.activo ? <span className="text-emerald-700">Activo</span> : <span className="text-slate-400">Inactivo</span>}</td>
                       <td className="text-right">
-                        <div className="inline-flex gap-2">
+                        <div className="inline-flex items-start gap-2">
+                          {!esSuperusuario(u.usuario) && (soySuper || u.rol !== "admin") && (
+                            <details className="relative text-left">
+                              <summary className={`${btnSuave} cursor-pointer list-none`}>Cambiar contraseña</summary>
+                              <form action={accionRestablecerClaveUsuario} className="absolute right-0 z-10 mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                                <input type="hidden" name="id" value={u.id} />
+                                <label className="block text-xs font-medium text-slate-600">
+                                  Contraseña temporal
+                                  <input
+                                    name="clave"
+                                    type="text"
+                                    required
+                                    minLength={8}
+                                    autoComplete="off"
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 outline-none focus:border-violet-500"
+                                  />
+                                </label>
+                                <p className="text-[11px] leading-snug text-slate-500">Mínimo 8 caracteres. La persona deberá cambiarla al ingresar.</p>
+                                <button className={`${btnPrimario} w-full`}>Asignar</button>
+                              </form>
+                            </details>
+                          )}
                           <form action={accionActualizarUsuario}>
                             <input type="hidden" name="id" value={u.id} />
                             <input type="hidden" name="activo" value={u.activo ? "0" : "1"} />

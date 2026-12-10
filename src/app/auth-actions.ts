@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE, DURACION_SEG, codificarSesion, getSesion, rutaInicio, type Sesion } from "@/lib/auth/sesion";
-import { actualizarUsuario, autenticar, registrarSolicitud, resolverSolicitud, type RolUsuario } from "@/lib/auth/usuarios";
+import { actualizarUsuario, autenticar, establecerClaveUsuario, registrarSolicitud, resolverSolicitud, restablecerClaveUsuario, type RolUsuario } from "@/lib/auth/usuarios";
 import { CorreoNoConfigurado } from "@/lib/correo";
 import { restablecerConEnlace, solicitarRecuperacion } from "@/lib/auth/recuperacion";
 import { actualizarPrestador, autenticarPrestador, establecerClavePrestador, guardarContactoPrestador } from "@/lib/auth/prestadores";
@@ -45,8 +45,8 @@ export async function iniciarSesion(form: FormData) {
     if (!r.ok) destino = `/ingreso?modo=epsi&error=${r.motivo}`;
     else {
       const u = r.usuario;
-      await guardarSesion({ id: u.id, usuario: u.usuario, rol: u.rol, nombre: u.nombre });
-      destino = rutaInicio(u.rol);
+      await guardarSesion({ id: u.id, usuario: u.usuario, rol: u.rol, nombre: u.nombre, debeCambiarClave: u.debeCambiarClave || undefined });
+      destino = u.debeCambiarClave ? "/cambiar-clave" : rutaInicio(u.rol);
     }
   } catch (e) {
     errorSistema("epsi", e);
@@ -81,19 +81,27 @@ export async function iniciarSesionPrestador(form: FormData) {
   redirect(destino);
 }
 
+/** Cambio obligatorio de contraseña (primer ingreso de una IPS o clave temporal de un funcionario). */
 export async function cambiarClavePrestador(form: FormData) {
   const s = await getSesion();
-  if (s?.rol !== "prestador" || !s.ips) redirect("/ingreso?modo=prestador");
+  if (!s) redirect("/ingreso");
   const nueva = campo(form, "nueva");
   if (nueva !== campo(form, "confirmar")) redirect(`/cambiar-clave?error=${encodeURIComponent("Las contraseñas no coinciden")}`);
   try {
-    await establecerClavePrestador(s.ips!, nueva);
+    if (s.rol === "prestador") {
+      if (!s.ips) redirect("/ingreso?modo=prestador");
+      await establecerClavePrestador(s.ips!, nueva);
+    } else {
+      await establecerClaveUsuario(s.id, nueva);
+    }
   } catch (e) {
+    // redirect() lanza una excepción interna de Next que no debe tratarse como error de la clave
+    if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
     redirect(`/cambiar-clave?error=${msg(e)}`);
   }
   const { exp: _exp, debeCambiarClave: _d, ...resto } = s;
   await guardarSesion(resto);
-  redirect("/prestador");
+  redirect(rutaInicio(s.rol));
 }
 
 export async function cerrarSesion() {
@@ -205,6 +213,16 @@ export async function accionActualizarUsuario(form: FormData) {
     volverAdmin(`error=${msg(e)}`);
   }
   volverAdmin("ok=usuario");
+}
+
+export async function accionRestablecerClaveUsuario(form: FormData) {
+  const s = await exigirAdmin();
+  try {
+    await restablecerClaveUsuario(campo(form, "id"), campo(form, "clave"), s.usuario);
+  } catch (e) {
+    volverAdmin(`error=${msg(e)}`);
+  }
+  volverAdmin("ok=clave");
 }
 
 export async function accionActualizarPrestador(form: FormData) {

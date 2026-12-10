@@ -17,6 +17,8 @@ export interface Usuario {
   pendiente?: boolean;
   correo?: string;
   cargo?: string;
+  /** Un administrador le asignó una clave temporal: debe crear la suya en el próximo ingreso. */
+  debeCambiarClave?: boolean;
 }
 
 export type UsuarioPublico = Omit<Usuario, "hash">;
@@ -121,10 +123,34 @@ export async function establecerClaveUsuario(id: string, nueva: string) {
     const u = usuarios.find(x => x.id === id);
     if (!u || u.pendiente || !u.activo) throw new Error("La cuenta no está disponible");
     if (esSuperusuario(u.usuario)) throw new Error("La contraseña del superusuario se cambia en la configuración del servidor");
+    if (verificarPassword(nueva, u.hash)) throw new Error("La nueva contraseña debe ser diferente a la anterior");
     u.hash = hashPassword(nueva);
+    delete u.debeCambiarClave;
     usuario = u.usuario;
   });
   limpiarIntentos(usuario); // si estaba bloqueado por intentos fallidos, queda libre
+}
+
+/**
+ * Administrador: asigna una clave TEMPORAL a un funcionario. La persona debe cambiarla en su próximo
+ * ingreso, así la clave que conoce el administrador deja de servir. Reglas: el superusuario no se
+ * toca (su clave es ADMIN_PASSWORD) y solo el superusuario cambia la clave de otros administradores.
+ */
+export async function restablecerClaveUsuario(id: string, temporal: string, actor: string) {
+  validarClaveNueva(temporal);
+  const actorEsSuper = esSuperusuario(actor);
+  let usuario = "";
+  await actualizarJson<Usuario[]>(ARCHIVO, () => [], usuarios => {
+    const u = usuarios.find(x => x.id === id);
+    if (!u) throw new Error("Usuario no encontrado");
+    if (u.pendiente) throw new Error("Primero aprueba o rechaza la solicitud de registro");
+    if (esSuperusuario(u.usuario)) throw new Error("La contraseña del superusuario se cambia en Vercel (variable ADMIN_PASSWORD)");
+    if (u.rol === "admin" && !actorEsSuper) throw new Error("Solo el superusuario puede cambiar la contraseña de otros administradores");
+    u.hash = hashPassword(temporal);
+    u.debeCambiarClave = true;
+    usuario = u.usuario;
+  });
+  limpiarIntentos(usuario);
 }
 
 // ── Bloqueo por intentos fallidos (en memoria del proceso) ─────────────
