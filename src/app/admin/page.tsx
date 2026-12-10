@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Aviso } from "@/components/auth/ui";
 import { BarraSesion } from "@/components/auth/barra";
 import { requerirSesion } from "@/lib/auth/sesion";
-import { esSuperusuario, listarUsuarios, sinHash } from "@/lib/auth/usuarios";
+import { esSuperusuario, listarUsuarios, puedeCargueMasivo, sinHash } from "@/lib/auth/usuarios";
 import { aPublico, listarPrestadores } from "@/lib/auth/prestadores";
 import { accionActualizarPrestador, accionActualizarUsuario, accionResolverSolicitud, accionRestablecerClaveUsuario } from "../auth-actions";
 
@@ -36,7 +36,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     <main className="min-h-screen bg-slate-50">
       <BarraSesion sesion={sesion} actual="admin" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
-        <h1 className="text-2xl font-bold text-slate-900">Administración</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-slate-900">Administración</h1>
+          {puedeCargueMasivo(sesion.usuario) && (
+            <Link href="/admin/cargue" className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700">
+              Cargue masivo
+            </Link>
+          )}
+        </div>
 
         <div className="inline-flex gap-1 rounded-xl bg-slate-200/70 p-1 text-sm font-semibold">
           <Link href="/admin?pestana=usuarios" className={`rounded-lg px-4 py-1.5 ${tab === "usuarios" ? "bg-white text-violet-700 shadow" : "text-slate-600"}`}>

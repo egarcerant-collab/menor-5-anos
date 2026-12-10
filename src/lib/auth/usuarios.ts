@@ -46,6 +46,16 @@ export function verificarPassword(password: string, almacenado: string): boolean
 export const normalizarUsuario = (u: string) => u.trim().toLowerCase().replace(/@dusakawiepsi\.com$/, "");
 
 /** Superusuario: la cuenta definida en ADMIN_USUARIO. No se puede desactivar ni degradar. */
+/**
+ * Cargue masivo: solo las cuentas listadas en CARGUE_MASIVO_USUARIOS (separadas por coma) o, si la
+ * variable no existe, el superusuario. Así el permiso no depende de un nombre escrito en el código.
+ */
+export const puedeCargueMasivo = (usuario: string) => {
+  const lista = (process.env.CARGUE_MASIVO_USUARIOS ?? "").split(",").map(normalizarUsuario).filter(Boolean);
+  const u = normalizarUsuario(usuario);
+  return lista.length > 0 ? lista.includes(u) : esSuperusuario(usuario);
+};
+
 export const esSuperusuario = (usuario: string) => {
   const su = process.env.ADMIN_USUARIO?.trim();
   return !!su && normalizarUsuario(usuario) === normalizarUsuario(su);

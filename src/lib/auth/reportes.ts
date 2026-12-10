@@ -72,7 +72,7 @@ export function validarPeriodo(anio: unknown, mes: unknown, ahora = new Date()):
 }
 
 /** Revisa que el envío tenga la forma esperada y sea coherente; el cliente no es de fiar. */
-function validarEnvio(d: EnvioReporte): EnvioReporte {
+function validarEnvio(d: EnvioReporte, minimoCalidad = UMBRAL_AMARILLO): EnvioReporte {
   const { anio, mes } = validarPeriodo(d?.anio, d?.mes);
   const s = d.snapshot;
   if (!s?.grupos || !s.indicadores?.todos || !s.indPorMunicipio || !Array.isArray(s.controlesPorMes) || s.controlesPorMes.length !== 12) {
@@ -100,8 +100,8 @@ function validarEnvio(d: EnvioReporte): EnvioReporte {
   }));
   // El puntaje y el semáforo se recalculan en el servidor a partir de los hallazgos
   const puntaje = puntajeDesdeHallazgos(hallazgos, c.filasEvaluadas);
-  if (puntaje < UMBRAL_AMARILLO) {
-    throw new Error(`El reporte tiene puntaje de calidad ${puntaje}/100 (mínimo ${UMBRAL_AMARILLO}). Corrige los hallazgos y vuelve a cargar el archivo.`);
+  if (puntaje < minimoCalidad) {
+    throw new Error(`El reporte tiene puntaje de calidad ${puntaje}/100 (mínimo ${minimoCalidad}). Corrige los hallazgos y vuelve a cargar el archivo.`);
   }
 
   const dig = d.digitados;
@@ -159,6 +159,49 @@ export async function enviarReporte(ips: string, usuario: string, datos: EnvioRe
     ];
   });
   return resumen(doc as Reporte);
+}
+
+/**
+ * Cargue masivo hecho por un administrador autorizado: el reporte de la IPS queda APROBADO de una vez,
+ * sin el mínimo de calidad (el puntaje real sí queda registrado) y con el cargue anotado en el historial.
+ * Si el período ya estaba aprobado solo se reemplaza cuando `reemplazar` es true; si no, se omite.
+ */
+export async function cargarReporteMasivo(
+  ips: string,
+  actor: string,
+  datos: EnvioReporte,
+  reemplazar: boolean,
+): Promise<{ resultado: "cargado" | "reemplazado" | "omitido"; reporte?: ResumenReporte }> {
+  const v = validarEnvio(datos, 0);
+  const ahora = new Date().toISOString();
+  const salida: { resultado: "cargado" | "reemplazado" | "omitido" } = { resultado: "cargado" };
+  const doc = await actualizarJson<Partial<Reporte>>(nombreArchivo(ips, v.anio, v.mes), () => ({ historial: [] }), actual => {
+    if (actual.estado === "aprobado" && !reemplazar) {
+      salida.resultado = "omitido";
+      return;
+    }
+    if (actual.estado) salida.resultado = "reemplazado";
+    Object.assign(actual, {
+      ips,
+      anio: v.anio,
+      mes: v.mes,
+      periodo: periodoDe(v.anio, v.mes),
+      estado: "aprobado" as const,
+      version: (actual.version ?? 0) + 1,
+      snapshot: v.snapshot,
+      calidad: v.calidad,
+      archivo: v.archivo,
+      digitados: undefined,
+      enviadoPor: actor,
+      enviadoEn: ahora,
+      revision: { por: actor, en: ahora, decision: "aprobado" as const, comentario: "Cargue masivo por administrador" },
+    });
+    actual.historial = [
+      ...(actual.historial ?? []),
+      { evento: "aprobado" as const, por: actor, en: ahora, detalle: `Cargue masivo v${actual.version} · calidad ${v.calidad.puntaje}/100` },
+    ];
+  });
+  return { resultado: salida.resultado, reporte: salida.resultado === "omitido" ? undefined : resumen(doc as Reporte) };
 }
 
 const resumen = ({ snapshot: _s, ...r }: Reporte): ResumenReporte => r;
