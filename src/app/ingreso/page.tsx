@@ -27,6 +27,7 @@ export default async function IngresoPage({ searchParams }: { searchParams: Prom
         </Link>
       </div>
 
+      {ok === "clave" && <Aviso tipo="ok">Contraseña actualizada. Ingresa con tu contraseña nueva.</Aviso>}
       {ok === "solicitud" && <Aviso tipo="ok">Solicitud enviada. Un administrador debe aprobarla antes de que puedas ingresar.</Aviso>}
       {textoError && (
         <Aviso tipo="error">
@@ -40,6 +41,11 @@ export default async function IngresoPage({ searchParams }: { searchParams: Prom
           <Campo etiqueta="Usuario o correo institucional" nombre="usuario" autoComplete="username" placeholder="nombre.apellido@dusakawiepsi.com" />
           <Campo etiqueta="Contraseña" nombre="password" tipo="password" autoComplete="current-password" />
           <Boton>Ingresar</Boton>
+          <p className="text-center text-sm">
+            <Link href="/recuperar?modo=epsi" className="font-semibold text-violet-700 hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </p>
           <p className="text-center text-sm text-slate-500">
             ¿Eres funcionario y aún no tienes cuenta?{" "}
             <Link href="/registro" className="font-semibold text-violet-700 hover:underline">
@@ -75,6 +81,11 @@ export default async function IngresoPage({ searchParams }: { searchParams: Prom
             ayuda="Primer ingreso: escribe el NIT de tu IPS. Luego se te pedirá crear una contraseña personal."
           />
           <Boton>Ingresar</Boton>
+          <p className="text-center text-sm">
+            <Link href="/recuperar?modo=prestador" className="font-semibold text-violet-700 hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </p>
           <p className="text-xs text-slate-500">
             Si tu IPS no puede ingresar, el administrador de la EPSI debe habilitar su acceso y registrar su NIT.
           </p>

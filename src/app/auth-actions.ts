@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE, DURACION_SEG, codificarSesion, getSesion, rutaInicio, type Sesion } from "@/lib/auth/sesion";
 import { actualizarUsuario, autenticar, registrarSolicitud, resolverSolicitud, type RolUsuario } from "@/lib/auth/usuarios";
+import { CorreoNoConfigurado } from "@/lib/correo";
+import { restablecerConEnlace, solicitarRecuperacion } from "@/lib/auth/recuperacion";
 import { actualizarPrestador, autenticarPrestador, establecerClavePrestador, guardarContactoPrestador } from "@/lib/auth/prestadores";
 
 async function guardarSesion(datos: Omit<Sesion, "exp">) {
@@ -97,6 +99,36 @@ export async function cambiarClavePrestador(form: FormData) {
 export async function cerrarSesion() {
   (await cookies()).delete(COOKIE);
   redirect("/ingreso");
+}
+
+// ── Recuperación de contraseña por correo ──────────────────────────────
+
+/** Siempre responde igual, exista o no la cuenta; solo avisa si el correo no se pudo enviar. */
+export async function solicitarRecuperacionAccion(form: FormData) {
+  const modo = campo(form, "modo") === "prestador" ? "prestador" : "epsi";
+  const correo = campo(form, "correo");
+  let destino = `/recuperar?modo=${modo}&ok=1`;
+  try {
+    await solicitarRecuperacion(modo === "epsi" ? { modo, correo } : { modo, ips: campo(form, "ips"), correo });
+  } catch (e) {
+    console.error("[auth] No se pudo enviar el correo de recuperación:", e);
+    destino = `/recuperar?modo=${modo}&error=${e instanceof CorreoNoConfigurado ? "correo" : "envio"}`;
+  }
+  redirect(destino);
+}
+
+export async function restablecerClaveAccion(form: FormData) {
+  const token = campo(form, "token");
+  const volver = (error: string) => redirect(`/restablecer?token=${encodeURIComponent(token)}&error=${encodeURIComponent(error)}`);
+  const nueva = campo(form, "nueva");
+  if (nueva !== campo(form, "confirmar")) volver("Las contraseñas no coinciden");
+  let modo: "epsi" | "prestador";
+  try {
+    modo = await restablecerConEnlace(token, nueva);
+  } catch (e) {
+    return volver((e as Error).message);
+  }
+  redirect(`/ingreso?modo=${modo}&ok=clave`);
 }
 
 // ── Registro de funcionarios EPSI ──────────────────────────────────────

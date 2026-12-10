@@ -102,6 +102,31 @@ export async function listarUsuarios(): Promise<Usuario[]> {
 
 export const sinHash = ({ hash: _hash, ...u }: Usuario): UsuarioPublico => u;
 
+const CLAVES_OBVIAS = /^(\d)\1+$|^(0?123456789?|12345678|password|contrase[nñ]a|dusakawi\d*)$/i;
+
+/** Reglas mínimas de una contraseña nueva de funcionario (las mismas del registro, más lista de claves obvias). */
+export function validarClaveNueva(password: string) {
+  if (password.length < 8) throw new Error("La contraseña debe tener al menos 8 caracteres");
+  if (CLAVES_OBVIAS.test(password.trim())) throw new Error("Elige una contraseña que no sea una secuencia ni una palabra común");
+}
+
+/**
+ * Recuperación por correo: fija una contraseña nueva a un funcionario activo. El superusuario queda
+ * excluido porque su clave se gobierna con ADMIN_PASSWORD en Vercel (cualquier cambio se revertiría).
+ */
+export async function establecerClaveUsuario(id: string, nueva: string) {
+  validarClaveNueva(nueva);
+  let usuario = "";
+  await actualizarJson<Usuario[]>(ARCHIVO, () => [], usuarios => {
+    const u = usuarios.find(x => x.id === id);
+    if (!u || u.pendiente || !u.activo) throw new Error("La cuenta no está disponible");
+    if (esSuperusuario(u.usuario)) throw new Error("La contraseña del superusuario se cambia en la configuración del servidor");
+    u.hash = hashPassword(nueva);
+    usuario = u.usuario;
+  });
+  limpiarIntentos(usuario); // si estaba bloqueado por intentos fallidos, queda libre
+}
+
 // ── Bloqueo por intentos fallidos (en memoria del proceso) ─────────────
 // Limitación conocida: en serverless cada instancia lleva su propia cuenta.
 const MAX_INTENTOS = 5;

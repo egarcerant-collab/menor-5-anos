@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { firmarTexto } from "./secreto";
 
 /** Sesión firmada con HMAC-SHA256 en cookie httpOnly (mismo esquema que `dnt`). */
 export type Rol = "admin" | "epsi" | "prestador";
@@ -20,14 +21,7 @@ export interface Sesion {
 export const COOKIE = "pi_sesion";
 export const DURACION_SEG = 60 * 60 * 10;
 
-const g = globalThis as { __piSecreto?: string };
-function secreto(): string {
-  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
-  if (process.env.NODE_ENV === "production") throw new Error("Falta la variable SESSION_SECRET en el servidor");
-  return (g.__piSecreto ??= crypto.randomBytes(32).toString("hex")); // desarrollo: un secreto por proceso
-}
-
-const firmar = (valor: string) => crypto.createHmac("sha256", secreto()).update(valor).digest("base64url");
+const firmar = firmarTexto;
 
 export function codificarSesion(s: Omit<Sesion, "exp">): string {
   const cuerpo = Buffer.from(JSON.stringify({ ...s, exp: Math.floor(Date.now() / 1000) + DURACION_SEG })).toString("base64url");
