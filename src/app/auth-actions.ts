@@ -216,9 +216,9 @@ export async function accionActualizarUsuario(form: FormData) {
 }
 
 export async function accionRestablecerClaveUsuario(form: FormData) {
-  const s = await exigirAdmin();
+  await exigirAdmin();
   try {
-    await restablecerClaveUsuario(campo(form, "id"), campo(form, "clave"), s.usuario);
+    await restablecerClaveUsuario(campo(form, "id"), campo(form, "clave"));
   } catch (e) {
     volverAdmin(`error=${msg(e)}`);
   }

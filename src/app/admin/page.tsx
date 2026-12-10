@@ -106,7 +106,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       <td>{u.activo ? <span className="text-emerald-700">Activo</span> : <span className="text-slate-400">Inactivo</span>}</td>
                       <td className="text-right">
                         <div className="inline-flex items-start gap-2">
-                          {!esSuperusuario(u.usuario) && (soySuper || u.rol !== "admin") && (
+                          {!esSuperusuario(u.usuario) && (
                             <details className="relative text-left">
                               <summary className={`${btnSuave} cursor-pointer list-none`}>Cambiar contraseña</summary>
                               <form action={accionRestablecerClaveUsuario} className="absolute right-0 z-10 mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
