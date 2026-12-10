@@ -3,8 +3,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE, DURACION_SEG, codificarSesion, getSesion, rutaInicio, type Sesion } from "@/lib/auth/sesion";
-import { actualizarUsuario, autenticar, establecerClaveUsuario, registrarSolicitud, resolverSolicitud, restablecerClaveUsuario, type RolUsuario } from "@/lib/auth/usuarios";
-import { CorreoNoConfigurado } from "@/lib/correo";
+import { actualizarUsuario, autenticar, listarUsuarios, establecerClaveUsuario, registrarSolicitud, resolverSolicitud, restablecerClaveUsuario, type RolUsuario } from "@/lib/auth/usuarios";
+import { CorreoNoConfigurado, enviarCorreo } from "@/lib/correo";
 import { restablecerConEnlace, solicitarRecuperacion } from "@/lib/auth/recuperacion";
 import { actualizarPrestador, autenticarPrestador, establecerClavePrestador, guardarContactoPrestador } from "@/lib/auth/prestadores";
 
@@ -223,6 +223,25 @@ export async function accionRestablecerClaveUsuario(form: FormData) {
     volverAdmin(`error=${msg(e)}`);
   }
   volverAdmin("ok=clave");
+}
+
+/** Envía un correo de prueba al propio administrador y muestra el error real del servidor SMTP si falla. */
+export async function accionProbarCorreo() {
+  const s = await exigirAdmin();
+  const u = (await listarUsuarios()).find(x => x.id === s.id);
+  const para = u?.correo ?? `${s.usuario}@dusakawiepsi.com`;
+  try {
+    await enviarCorreo({
+      para,
+      asunto: "Prueba de correo · Primera Infancia",
+      texto: "Si recibes este mensaje, el envío de correo de la plataforma funciona.",
+      html: "<p>Si recibes este mensaje, el envío de correo de la plataforma <strong>funciona</strong>.</p>",
+    });
+  } catch (e) {
+    console.error("[correo] Prueba fallida:", e);
+    volverAdmin(`error=${encodeURIComponent(`No se pudo enviar la prueba a ${para}: ${(e as Error).message}`)}`);
+  }
+  volverAdmin(`ok=correo&para=${encodeURIComponent(para)}`);
 }
 
 export async function accionActualizarPrestador(form: FormData) {

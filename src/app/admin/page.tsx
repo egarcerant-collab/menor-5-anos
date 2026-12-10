@@ -3,8 +3,9 @@ import { Aviso } from "@/components/auth/ui";
 import { BarraSesion } from "@/components/auth/barra";
 import { requerirSesion } from "@/lib/auth/sesion";
 import { esSuperusuario, listarUsuarios, puedeCargueMasivo, sinHash } from "@/lib/auth/usuarios";
+import { correoConfigurado, variablesFaltantes } from "@/lib/correo";
 import { aPublico, listarPrestadores } from "@/lib/auth/prestadores";
-import { accionActualizarPrestador, accionActualizarUsuario, accionResolverSolicitud, accionRestablecerClaveUsuario } from "../auth-actions";
+import { accionActualizarPrestador, accionActualizarUsuario, accionProbarCorreo, accionResolverSolicitud, accionRestablecerClaveUsuario } from "../auth-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Administración · Primera Infancia" };
@@ -14,6 +15,7 @@ const OK: Record<string, string> = {
   rechazada: "Solicitud rechazada.",
   usuario: "Usuario actualizado.",
   prestador: "Prestador actualizado.",
+  correo: "Correo de prueba enviado. Revisa la bandeja de entrada (y spam) de la cuenta indicada.",
   clave: "Contraseña temporal asignada. Compártesela a la persona por un canal seguro: deberá cambiarla en su próximo ingreso.",
 };
 
@@ -22,9 +24,9 @@ const btnPrimario = `${btn} bg-violet-600 text-white hover:bg-violet-700`;
 const btnSuave = `${btn} bg-slate-100 text-slate-700 hover:bg-slate-200`;
 const btnPeligro = `${btn} bg-red-50 text-red-700 hover:bg-red-100`;
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ pestana?: string; ok?: string; error?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ pestana?: string; ok?: string; error?: string; para?: string }> }) {
   const sesion = await requerirSesion(["admin"]);
-  const { pestana, ok, error } = await searchParams;
+  const { pestana, ok, error, para } = await searchParams;
   const tab = pestana === "prestadores" ? "prestadores" : "usuarios";
   const soySuper = esSuperusuario(sesion.usuario);
 
@@ -54,7 +56,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </Link>
         </div>
 
-        {ok && OK[ok] && <Aviso tipo="ok">{OK[ok]}</Aviso>}
+        {ok && OK[ok] && <Aviso tipo="ok">{OK[ok]}{ok === "correo" && para ? ` Destino: ${para}.` : ""}</Aviso>}
         {error && <Aviso tipo="error">{error}</Aviso>}
 
         {tab === "usuarios" ? (
@@ -207,6 +209,20 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </table>
           </section>
         )}
+
+        <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm">
+            <h2 className="font-bold text-slate-900">Correo de la plataforma</h2>
+            <p className="text-slate-500 mt-1">
+              {correoConfigurado()
+                ? "Variables SMTP presentes. Envía una prueba a tu correo para confirmar que Google acepta el envío."
+                : `Sin configurar: faltan ${variablesFaltantes().join(", ")} en Vercel (luego Redeploy).`}
+            </p>
+          </div>
+          <form action={accionProbarCorreo}>
+            <button className={btnPrimario}>Enviar correo de prueba</button>
+          </form>
+        </section>
       </div>
     </main>
   );
